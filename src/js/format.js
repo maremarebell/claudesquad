@@ -3,6 +3,9 @@
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+// Seconds as a stopwatch reads them: 242 -> "4:02".
+export const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 // "just now", "5m ago", "3h ago", "2d ago" for a post's ISO timestamp.
 export function ago(iso, now = Date.now()) {
   const s = (now - Date.parse(iso)) / 1000;

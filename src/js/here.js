@@ -19,7 +19,7 @@ import { plural, githubLogin, profileLink } from './format.js';
 import { PIG } from './pig.js';
 import { collide } from './collide.js';
 import { API, api as call, token as store, SignedOut, mergedPRs, REDUCED } from './squad.js';
-import { html, Avatar, useCountTo } from './ui.js';
+import { html, Avatar, useCountTo, PlankRecord } from './ui.js';
 
 const Pig3D = React.lazy(() => import('./pig3d.js').then(m => ({ default: m.Pig3D })));
 
@@ -123,7 +123,7 @@ function PigSVG() {
     </svg>`;
 }
 
-export function Here({ repo, branch, apiUrl, prRepos, events }) {
+export function Here({ repo, branch, apiUrl, prRepos, events, plankRecord }) {
   const eventDates = new Set(events.map(e => e.date));
   const [github, setGithub] = useState(false);
   // where Sign in with GitHub goes: the server, which on localhost is the local one
@@ -853,6 +853,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
 
           <section>
             <h2>Leaderboard</h2>
+            <${PlankRecord} record=${plankRecord} className="here__record" />
             <ol className="here__board" id="here-board">
               ${(board?.rows ?? []).map(({ member, points: pts, planks }) => html`
                 <li key=${member.id} className=${member.id === user.id ? 'is-you' : undefined}>

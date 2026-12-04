@@ -96,7 +96,8 @@ test('the islands are rendered with their props on the element', () => {
   assert.match(pages['/'], /<span class="hero__tag">NYC<\/span>/, 'the hero tag stays out of the island for hero.js');
   const here = island(pages['/here/'], 'here');
   assert.match(here.attrs, /id="here-root"/);
-  assert.deepEqual(Object.keys(here.props).sort(), ['apiUrl', 'branch', 'events', 'prRepos', 'repo']);
+  assert.deepEqual(Object.keys(here.props).sort(), ['apiUrl', 'branch', 'events', 'plankRecord', 'prRepos', 'repo']);
+  assert.equal(board.props.plankRecord.seconds, here.props.plankRecord.seconds, 'both leaderboards get the plank record');
   assert.match(pages['/here/'], /<h1 class="page-title" id="here-title">Log in<\/h1>/);
   assert.match(pages['/here/'], /<p class="here__status" id="here-status" role="status">Loading…<\/p>/);
   assert.match(pages['/here/'], /<form class="here__join" id="here-join">/, 'the join form is in the markup before React loads');

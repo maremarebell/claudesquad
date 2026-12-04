@@ -33,8 +33,8 @@ const FIELDS = {
 const plain = v => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
 
 function pageProps(data) {
-  const { site, js, events, prRepos, pastEvents, session, page, title, name, role, photo, content } = data;
-  const props = { site, js, events, prRepos, pastEvents, session, url: page.url, title, name, role, photo, content };
+  const { site, js, events, prRepos, pastEvents, plankRecord, session, page, title, name, role, photo, content } = data;
+  const props = { site, js, events, prRepos, pastEvents, plankRecord, session, url: page.url, title, name, role, photo, content };
   // the build machine's date, for the calendar and the next meetup; the
   // browser re-picks by New York's date
   props.today = new Date().toLocaleDateString("en-CA");

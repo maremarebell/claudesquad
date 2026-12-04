@@ -18,8 +18,8 @@ const FALLBACK = `(function () {
   setTimeout(say, 15000);
 })();`;
 
-export default function HerePage({ site, js, url, title, events, prRepos }) {
-  const props = { repo: site.repo, branch: site.branch, apiUrl: site.apiUrl, prRepos, events };
+export default function HerePage({ site, js, url, title, events, prRepos, plankRecord }) {
+  const props = { repo: site.repo, branch: site.branch, apiUrl: site.apiUrl, prRepos, events, plankRecord };
   return html`<${Layout} site=${site} js=${js} url=${url} title=${title}>
     <${Island} name="here" component=${Here} props=${props} id="here-root" />
     <script dangerouslySetInnerHTML=${{ __html: FALLBACK }} />
