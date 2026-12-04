@@ -4,7 +4,7 @@ import {
   Oops, hash, allowedOrigins, connectionFor, readJSON, bearer, stateFromCookie, avatarFor, parseDates,
   cleanJoin, takenMessage, cleanPost, cleanBump, bumpResult, githubAuthorizeUrl, errorReply,
   githubState, appFromState, codeFrom, cleanCode, claimKey, CODE_CHARS,
-  cleanPartifulUrl, partifulInfo, cleanPhoto,
+  cleanPartifulUrl, partifulInfo, cleanPhoto, adminsFrom, isAdmin, cleanMemberId,
 } from '../server/rules.mjs';
 
 const oops = (status, message) => err => err instanceof Oops && err.status === status && (!message || err.message === message);
@@ -194,4 +194,21 @@ test('a photo needs a real date and a data URL that looks like an image', () => 
 test('errors keep their status and message; anything unexpected is a quiet 500', () => {
   assert.deepEqual(errorReply(new Oops(409, 'taken')), { status: 409, body: { error: 'taken' } });
   assert.deepEqual(errorReply(new Error('password=hunter2')), { status: 500, body: { error: 'Something broke on the server.' } });
+});
+
+test('plank points: admins are GitHub-verified logins from the list, the owner by default', () => {
+  assert.deepEqual([...adminsFrom(undefined)], ['maremarebell']);
+  const admins = adminsFrom(' MareMareBell , isotauon,');
+  assert.deepEqual([...admins], ['maremarebell', 'isotauon']);
+  assert.equal(isAdmin({ login: 'IsoTauon', verified: true }, admins), true);
+  assert.equal(isAdmin({ login: 'isotauon', verified: false }, admins), false, 'a typed login proves nothing');
+  assert.equal(isAdmin({ login: 'someone', verified: true }, admins), false);
+  assert.equal(isAdmin(null, admins), false);
+});
+
+test('plank points go to a member id, nothing else', () => {
+  const id = '5F0C6A3E-1B2C-4D5E-8F90-123456789ABC';
+  assert.equal(cleanMemberId({ member: id }), id.toLowerCase());
+  for (const member of [undefined, '', 'ben-gh', `${id}x`, 42]) assert.throws(() => cleanMemberId({ member }), /Pick someone/);
+  assert.throws(() => cleanMemberId(), /Pick someone/);
 });

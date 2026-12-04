@@ -127,15 +127,17 @@ export function countPRs(items) {
   return counts;
 }
 
-// One row per member with any points: meetups from check-ins, PRs matched by
-// GitHub login. Highest first.
+// One row per member with any points or plank points: meetups from
+// check-ins, PRs matched by GitHub login, plank points from the server. Most
+// points first, plank points breaking ties.
 export function leaderboard(members, meetups, prs) {
   return members
     .map(member => {
       const m = meetups.get(member.id)?.meetups || 0;
       const p = prs.get(member.login.toLowerCase()) || 0;
-      return { member, meetups: m, prs: p, points: m * POINTS.meetup + p * POINTS.pr };
+      // plank points are their own tally, given by an admin: shown, never added in
+      return { member, meetups: m, prs: p, planks: member.planks || 0, points: m * POINTS.meetup + p * POINTS.pr };
     })
-    .filter(row => row.points > 0)
-    .sort((a, b) => b.points - a.points);
+    .filter(row => row.points > 0 || row.planks > 0)
+    .sort((a, b) => b.points - a.points || b.planks - a.planks);
 }

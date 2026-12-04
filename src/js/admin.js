@@ -13,9 +13,55 @@
 import { useState, useEffect } from 'react';
 import { api, token } from './squad.js';
 import { partifulTime } from './format.js';
-import { html, Fragment } from './ui.js';
+import { plural } from './format.js';
+import { html, Fragment, Avatar } from './ui.js';
 
 const PLACES = ['Vital', 'McCarren Park Calisthenics Equipment'];
+
+// Plank points: an admin gives them out at a meetup, one tap each, straight to
+// the server (no events.json edit). They show on the leaderboards as their own
+// tally, never added to points. Undo takes back the latest one.
+function Planks() {
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [status, setStatus] = useState('');
+
+  useEffect(() => {
+    api('/api/leaderboard?dates=')
+      .then(members => setRows([...members].sort((a, b) => (a.name || a.login).localeCompare(b.name || b.login))))
+      .catch(() => setStatus("Couldn't load the squad."));
+  }, []);
+
+  async function give(member, undo) {
+    setBusy(member.id);
+    setStatus('');
+    try {
+      const r = await api(undo ? '/api/planks/undo' : '/api/planks', { member: member.id });
+      setRows(prev => prev.map(m => (m.id === r.member ? { ...m, planks: r.planks } : m)));
+      setStatus(`${member.name || member.login}: ${plural(r.planks, 'plank point')}.`);
+    } catch (e) {
+      setStatus(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return html`<section className="admin__planks" aria-labelledby="admin-planks">
+    <h2 id="admin-planks">Plank points</h2>
+    <p>Give someone a plank point. It shows on the leaderboards next to their name, separate from points.</p>
+    <ul className="admin__plank-list">
+      ${(rows ?? []).map(m => html`
+        <li key=${m.id} className="admin__plank">
+          <${Avatar} member=${m} />
+          <span className="admin__plank-who">${m.name || m.login}</span>
+          <b className="admin__plank-n">${m.planks || 0}</b>
+          <button className="here__btn" type="button" disabled=${busy === m.id} onClick=${() => give(m, false)} aria-label=${`Give ${m.name || m.login} a plank point`}>+1</button>
+          <button className="here__link" type="button" disabled=${busy === m.id || !m.planks} onClick=${() => give(m, true)} aria-label=${`Take back ${m.name || m.login}'s latest plank point`}>Undo</button>
+        </li>`)}
+    </ul>
+    <p className="admin__status" role="status">${status}</p>
+  </section>`;
+}
 
 export function Admin({ events, repo, branch }) {
   const owner = new URL(repo).pathname.split('/')[1];
@@ -27,7 +73,7 @@ export function Admin({ events, repo, branch }) {
   const sorted = [...events].sort((a, b) => a.date.localeCompare(b.date));
 
   useEffect(() => {
-    if (token.get()) api('/api/me').then(r => setMe(r.member)).catch(() => {});
+    if (token.get()) api('/api/me').then(setMe).catch(() => {});
   }, []);
 
   function toggleCustom(date, isOther) {
@@ -97,7 +143,8 @@ export function Admin({ events, repo, branch }) {
     });
   }
 
-  if (!(me?.verified && me.login.toLowerCase() === owner.toLowerCase())) {
+  // the server decides who's an admin (GitHub-verified, in its ADMINS list)
+  if (!me?.admin) {
     return html`<${Fragment}>
       <p>This only works signed in as <code>${owner}</code> through Sign in with GitHub.</p>
       <p><a className="here__btn" href="/here/">Sign in</a></p>
@@ -105,6 +152,8 @@ export function Admin({ events, repo, branch }) {
   }
 
   return html`<${Fragment}>
+    <${Planks} />
+    <h2>Meetups</h2>
     <p>Paste a Partiful link next to each meetup, then "Pull from Partiful" to fill in the title, time, place and description as a starting point - edit any of it before Save, since place especially is only ever approximate there (a neighbourhood, never a street address) until someone RSVPs. None of this changes once the invite exists, so it's a one-time pull, not something the site keeps re-checking. Save copies the updated meetups file and opens it on GitHub, where you select everything there, paste, and commit.</p>
     <form className="admin__form" id="admin" onSubmit=${save}>
       ${sorted.map(e => html`

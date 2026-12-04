@@ -174,3 +174,15 @@ export const errorReply = e => {
   const status = e.status || 500;
   return { status, body: { error: status === 500 ? 'Something broke on the server.' : e.message } };
 };
+
+// Who may give plank points: these GitHub logins (the ADMINS env var, comma
+// separated; the repo owner by default), and only once GitHub has verified
+// the login, since a typed username proves nothing.
+export const adminsFrom = list => new Set(String(list || 'maremarebell').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+export const isAdmin = (member, admins) => Boolean(member?.verified && member.login && admins.has(member.login.toLowerCase()));
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function cleanMemberId({ member } = {}) {
+  if (!UUID.test(String(member || ''))) throw new Oops(400, 'Pick someone to give it to.');
+  return String(member).toLowerCase();
+}

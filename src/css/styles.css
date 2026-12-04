@@ -1280,6 +1280,16 @@ h2 {
   counter-increment: rank;
 }
 
+.here__planks {
+  color: var(--ink-muted);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+.here__board li:first-child .here__planks {
+  color: inherit;
+}
+
 .here__board li::before {
   content: counter(rank, decimal-leading-zero);
   color: var(--accent);
@@ -1881,6 +1891,56 @@ h2 {
 
 .projects__add .here__btn {
   gap: var(--space-md);
+}
+
+/* Admin: plank points, one row per member */
+.admin__planks {
+  margin-bottom: var(--space-lg);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--rule);
+}
+
+.admin__plank-list {
+  list-style: none;
+  margin-top: var(--space-sm);
+}
+
+.admin__plank {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.admin__plank-who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin__plank-n {
+  font-family: var(--pixel);
+  font-size: var(--text-xs);
+  color: var(--accent);
+  min-width: 3ch;
+  text-align: right;
+}
+
+.admin__plank .here__btn {
+  padding: var(--space-2xs) var(--space-sm);
+  font-size: var(--text-sm);
+}
+
+.admin__plank .here__btn::after {
+  content: none;
+}
+
+.admin__plank .here__link:disabled {
+  color: var(--ink-muted);
+  cursor: default;
 }
 
 /* Admin: one row per meetup, a link field each */

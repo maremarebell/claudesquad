@@ -184,6 +184,51 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     tapsOf(pattern).forEach(at => (at ? setTimeout(tick, at) : tick()));
   };
 
+  // iPhone plays that haptic only while it is handling a tap: WebKit's
+  // CheckboxSwitch skips it unless UserGestureIndicator::processingUserGesture().
+  // A shake, a match or a miss is never a tap, so on iPhone those moments are
+  // a short low thump instead, through an AudioContext the arming tap unlocks.
+  // The ring/silent switch mutes it like any web audio. Android vibrates.
+  const sound = useRef(null);
+  const unlockSound = () => {
+    if (navigator.vibrate || sound.current || !isIPhone()) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      const ctx = new Ctx();
+      ctx.resume?.();
+      // a silent blip inside the tap is what lets later sounds play
+      const blip = ctx.createBufferSource();
+      blip.buffer = ctx.createBuffer(1, 1, 22050);
+      blip.connect(ctx.destination);
+      blip.start(0);
+      sound.current = ctx;
+    } catch {}
+  };
+  const thump = pattern => {
+    const ctx = sound.current;
+    if (!ctx) return;
+    let at = 0;
+    [].concat(pattern).forEach((ms, i) => {
+      if (i % 2 === 0) {
+        const t = ctx.currentTime + at / 1000;
+        const len = Math.max(ms, 40) / 1000;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.setValueAtTime(180, t);
+        osc.frequency.exponentialRampToValueAtTime(70, t + len);
+        gain.gain.setValueAtTime(0.3, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + len);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + len + 0.02);
+      }
+      at += ms;
+    });
+  };
+  // for moments that aren't a tap: vibrate on Android, thump on iPhone
+  const feel = pattern => (navigator.vibrate ? navigator.vibrate(pattern) : thump(pattern));
+
   // Follow the phone from the tap on, so a bump never waits on GPS. A phone
   // that stays put gets no new fixes, so the last one is kept, not aged out.
   function follow() {
@@ -306,7 +351,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     ]);
     const { meetups, present } = tally(data, eventDates, today);
     const rows = leaderboard(members, meetups, prs);
-    const mine = rows.find(r => r.member.id === me.id) || { meetups: 0, prs: 0, points: 0 };
+    const mine = rows.find(r => r.member.id === me.id) || { meetups: 0, prs: 0, planks: 0, points: 0 };
     if (userRef.current === me) setBoard({ rows, present, me: mine });
     return { mine: mine.meetups, inToday: present.some(m => m.id === me.id) };
   }
@@ -347,14 +392,14 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     }
   }
 
-  const smash = them => collide({ me: userRef.current, them, reduced: REDUCED.matches, shake: root.current, onImpact: () => buzz(HAPTIC.hit) });
+  const smash = them => collide({ me: userRef.current, them, reduced: REDUCED.matches, shake: root.current, onImpact: () => feel(HAPTIC.hit) });
 
   // Back to waiting for shakes, after a miss or an error.
   function rearm(msg) {
     checkingIn.current = false;
     setFlag({ waiting: false });
     setPips(0);
-    buzz(HAPTIC.miss);
+    feel(HAPTIC.miss);
     say(msg);
     listen();
   }
@@ -414,7 +459,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
         }
         if (first ? Date.now() - last > GROUP_MS || Date.now() - first > GROUP_MAX_MS : Date.now() - started > WAIT_MS) break;
         if (!first) {
-          if (i) buzz(HAPTIC.tick);
+          if (i) feel(HAPTIC.tick);
           else say('Now get someone next to you to shake too…');
         }
       }
@@ -447,7 +492,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
       unfollow();
       setFlag({ armed: false, checkedIn: true });
       setBtn(b => ({ ...b, hidden: true }));
-      buzz(HAPTIC.hit);
+      feel(HAPTIC.hit);
       burst(MILESTONES.includes(meetups));
       say(`Bumped. Meetup #${meetups}, +${plural(POINTS.meetup, 'point')}.`);
       setWelcome(meetups === 1);
@@ -534,7 +579,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
       heard = true;
       const n = step(e.timeStamp, accel);
       if (!n) return;
-      buzz(n >= SHAKES ? HAPTIC.send : HAPTIC.shake);
+      feel(n >= SHAKES ? HAPTIC.send : HAPTIC.shake);
       rep(n);
       setPips(n);
       if (n >= SHAKES) {
@@ -563,6 +608,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
   async function arm() {
     if (checkingIn.current) return;
     const me = userRef.current;
+    unlockSound();
     buzz(flagsRef.current.armed ? HAPTIC.send : HAPTIC.tap);
     if (flagsRef.current.armed) {
       rep(1);
@@ -797,7 +843,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
 
           <div className="here__score">
             <span className="here__points" id="here-points">${points}</span>
-            <span className="here__label" id="here-tally">${plural(board?.me.meetups ?? 0, 'meetup')} · ${plural(board?.me.prs ?? 0, 'PR')}</span>
+            <span className="here__label" id="here-tally">${plural(board?.me.meetups ?? 0, 'meetup')} · ${plural(board?.me.prs ?? 0, 'PR')}${board?.me.planks ? ` · ${plural(board.me.planks, 'plank point')}` : ''}</span>
           </div>
 
           <section id="here-present" hidden=${!board?.present.length}>
@@ -808,9 +854,9 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
           <section>
             <h2>Leaderboard</h2>
             <ol className="here__board" id="here-board">
-              ${(board?.rows ?? []).map(({ member, points: pts }) => html`
+              ${(board?.rows ?? []).map(({ member, points: pts, planks }) => html`
                 <li key=${member.id} className=${member.id === user.id ? 'is-you' : undefined}>
-                  <${Avatar} member=${member} /><span>${member.name}</span><b>${plural(pts, 'pt')}</b>
+                  <${Avatar} member=${member} /><span>${member.name}</span>${planks ? html`<small className="here__planks">${plural(planks, 'plank')}</small>` : null}<b>${plural(pts, 'pt')}</b>
                 </li>`)}
             </ol>
           </section>
