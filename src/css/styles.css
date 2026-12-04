@@ -1312,6 +1312,16 @@ h2 {
   flex: 1;
 }
 
+/* one quiet line of help: under the GitHub button in the app, under the bump
+   button when iPhone may offer Undo Typing */
+.here__note {
+  margin-top: var(--space-xs);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
 /* motion debug: a quiet switch under the button, a readout pinned top left */
 .here__debug {
   display: flex;

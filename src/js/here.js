@@ -49,6 +49,12 @@ function signedIn(token, welcome) {
 }
 
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIPhone = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// Set once anything is typed in this tab. The reload after a typed sign-in
+// doesn't always clear iPhone's undo history: what does is closing the tab or
+// the app, which also clears this, so the tip below shows exactly while that
+// history may still be there.
+const TYPED = 'squad-typed';
 // a GitHub sign-in the home-screen app is waiting to collect
 const PENDING = 'squad-github-nonce';
 // what this phone has learned about how its owner shakes (see shakeCounter)
@@ -132,6 +138,11 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
   const [board, setBoard] = useState(null);
   const [welcome, setWelcome] = useState(false);
   const [code, setCode] = useState(null);
+  // the home-screen app leads with GitHub, which types nothing in the app;
+  // the typed sign-ins are a tap away
+  const [app, setApp] = useState(false);
+  const [typeIn, setTypeIn] = useState(false);
+  const [undoTip, setUndoTip] = useState(false);
   const [install, setInstall] = useState({ shown: false, prompt: false, ios: false });
   const [debug, setDebug] = useState(false);
   const [gl, setGl] = useState(false);
@@ -511,6 +522,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     disarm.current();
     if (!flagsRef.current.motion) return setBtn({ label: 'Tap to bump', hidden: false });
     setBtn({ label: 'Shake! (or tap)', hidden: false });
+    try { setUndoTip(isIPhone() && sessionStorage.getItem(TYPED) === '1'); } catch {}
     // nothing typed should be left in focus while the phone shakes
     document.activeElement?.blur?.();
     const step = shakeCounter({ profile: shakeProfile.current });
@@ -684,6 +696,9 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     };
   }, []);
 
+  useEffect(() => { setApp(!!isApp()); }, []);
+  const typed = () => { try { sessionStorage.setItem(TYPED, '1'); } catch {} };
+
   // Install as an app. Chrome and Android hand over a prompt to show on a tap;
   // iPhone has none, so it gets the two taps written out. Hidden once installed.
   useEffect(() => {
@@ -738,8 +753,12 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
       <p className="here__status" id="here-status" role="status">${status}</p>
 
       ${!user && html`
-        <div id="here-signin">
+        <div id="here-signin" onInput=${typed}>
           <a className="here__btn" id="here-github" href=${`${apiBase}/api/auth/github`} hidden=${!github} onClick=${githubFromApp}>Sign in with GitHub</a>
+          ${app && github && !typeIn && html`
+            <p className="here__note" id="here-app-github">GitHub opens in Safari. Sign in there, then come back to this app.</p>
+            <p className="here__links"><button className="here__link" id="here-type-in" type="button" onClick=${() => setTypeIn(true)}>Sign in without GitHub</button></p>`}
+          <div id="here-typed" hidden=${app && github && !typeIn}>
           <form className="here__join" id="here-join" onSubmit=${join}>
             <label>Your name <input name="name" autoComplete="name" maxLength="40" required /></label>
             <label>GitHub username <input name="github" autoComplete="username" autoCapitalize="none" spellCheck="false" maxLength="39" required /></label>
@@ -750,6 +769,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
             <label>Already joined on another phone? <input name="code" placeholder="ABCD-EFGH" autoComplete="one-time-code" autoCapitalize="characters" spellCheck="false" maxLength="12" required /></label>
             <button className="here__btn" type="submit">Sign in with a code</button>
           </form>
+          </div>
         </div>`}
 
       ${user && html`
@@ -766,6 +786,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
             </div>
             <div className="here__pips" aria-hidden="true">${[0, 1, 2].map(i => html`<i key=${i} className=${i < pips ? 'on' : undefined} />`)}</div>
             <button className="here__btn here__btn--checkin" id="here-checkin-btn" type="button" hidden=${btn.hidden} onClick=${arm}>${btn.label}</button>
+            <p className="here__note" id="here-undo-tip" hidden=${!undoTip}>If iPhone asks to Undo Typing, tap Cancel. It remembers what you typed to sign in; closing and reopening the app or tab clears it, or turn off Settings › Accessibility › Touch › Shake to Undo.</p>
             <label className="here__debug"><input type="checkbox" id="here-debug" checked=${debug} onChange=${onDebug} /> Motion debug</label>
           </div>
 
