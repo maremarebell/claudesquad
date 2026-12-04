@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plural, ago, linkLabel, githubLogin, profileLink, partifulTime, thumb } from '../src/js/format.js';
+import { plural, clock, ago, linkLabel, githubLogin, profileLink, partifulTime, thumb } from '../src/js/format.js';
 import { readout, counterState } from '../src/js/motion-debug.js';
 
 test('plural adds an s except for exactly one', () => {
@@ -89,4 +89,10 @@ test('the readout shows rate, peak, missing readings and counted jolts', () => {
     'jolts 3/3 in 1s',
     'counter: listening',
   ]);
+});
+
+test('clock reads seconds like a stopwatch', () => {
+  assert.equal(clock(242), '4:02');
+  assert.equal(clock(59), '0:59');
+  assert.equal(clock(600), '10:00');
 });

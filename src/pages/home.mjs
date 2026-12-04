@@ -10,7 +10,7 @@ import { Gallery } from '../js/gallery.js';
 
 export const data = { permalink: '/', title: 'Home' };
 
-export default function Home({ site, js, url, title, today, events, prRepos, pastEvents }) {
+export default function Home({ site, js, url, title, today, events, prRepos, pastEvents, plankRecord }) {
   const last = pastEvents[0];
   const dates = pastEvents.map(e => e.date).join(',');
   return html`<${Layout} site=${site} js=${js} url=${url} title=${title}>
@@ -40,7 +40,7 @@ export default function Home({ site, js, url, title, today, events, prRepos, pas
         <${Island} name="lastSession" component=${LastSession} props=${{ date: last.date, title: last.title, time: last.time, place: last.place }} className="last-session" />
       </div>`}
 
-    <${Island} name="board" component=${Board} props=${{ prRepos, events }} as="section" className="content board" id="board" />
+    <${Island} name="board" component=${Board} props=${{ prRepos, events, plankRecord }} as="section" className="content board" id="board" />
 
     <div className="gallery">
       <h2>Photos</h2>

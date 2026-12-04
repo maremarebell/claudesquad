@@ -6,7 +6,7 @@
 //   GET  /api/auth/github/callback                    -> back to /here/#token=...
 //   POST /api/auth/code                               -> { code }   (signed in; for another phone)
 //   POST /api/auth/claim      { code }                -> { token, member }
-//   GET  /api/me                                      -> { member }
+//   GET  /api/me                                      -> { member, admin }
 //   GET  /api/members                                 -> [member]
 //   GET  /api/board?dates=2026-10-15,...              -> [{ event_date, members }]
 //   POST /api/bump            { lat, lng }            -> { matched, members: [{ id, name, avatar_url }] }
@@ -19,6 +19,8 @@
 //   GET  /api/photos?dates=...                         -> [{ id, event_date, url, member }] (public)
 //   POST /api/photos           { event_date, image }  -> { id, event_date, url, member }
 //   GET  /api/config                                  -> { github }
+//   POST /api/planks          { member }              -> { member, planks }  (admins only)
+//   POST /api/planks/undo     { member }              -> { member, planks }  (admins only; takes back the latest)
 //
 // A bump is like the old Bump app: members shaking within 20 seconds and 250
 // metres of each other are all checked in for today (New York date). Any
@@ -31,6 +33,7 @@ import {
   LIVE_SITE, Oops, hash, allowedOrigins, connectionFor, readJSON as body, bearer, stateFromCookie,
   avatarFor, parseDates, cleanJoin, takenMessage, cleanPost, cleanBump, bumpResult, githubAuthorizeUrl, errorReply,
   githubState, appFromState, codeFrom, claimKey, GITHUB, GITHUB_API, cleanPartifulUrl, partifulInfo, cleanPhoto,
+  adminsFrom, isAdmin, cleanMemberId,
 } from './rules.mjs';
 
 const {
@@ -44,6 +47,7 @@ const {
 const API_URL = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
 const ORIGINS = allowedOrigins(SITE_URL);
 const github = Boolean(GITHUB_CLIENT_ID && GITHUB_SECRET);
+const admins = adminsFrom(process.env.ADMINS);
 const cloudinary = Boolean(CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET);
 
 // A Partiful page's own link-preview tags, straight off its HTML; kept for
@@ -114,6 +118,14 @@ async function whoami(req) {
      where s.token_hash = $1`, [hash(token)]);
   if (!rows[0]) throw new Oops(401, 'sign in again');
   return rows[0];
+}
+
+// Each member's plank points, all time, as a column of a query over members m.
+const PLANKS = '(select count(*) from planks p where p.member_id = m.id)::int as planks';
+
+async function plankCount(memberId) {
+  const { rows } = await db.query('select count(*)::int as n from planks where member_id = $1', [memberId]);
+  return { member: memberId, planks: rows[0].n };
 }
 
 const routes = {
@@ -198,12 +210,15 @@ const routes = {
     return { token: await signIn(rows[0].member_id), member: member.rows[0] };
   },
 
-  'GET /api/me': async req => ({ member: await whoami(req) }),
+  'GET /api/me': async req => {
+    const member = await whoami(req);
+    return { member, admin: isAdmin(member, admins) };
+  },
 
   // everyone in the squad, so PR points can find people who haven't checked in yet
   'GET /api/members': async req => {
     await whoami(req);
-    const { rows } = await db.query('select id, login, name, avatar_url from members order by created_at');
+    const { rows } = await db.query(`select m.id, m.login, m.name, m.avatar_url, ${PLANKS} from members m order by m.created_at`);
     return rows;
   },
 
@@ -218,7 +233,7 @@ const routes = {
     const dates = parseDates(url.searchParams.get('dates'));
     const { rows } = await db.query(
       `select m.id, m.login, m.name, m.avatar_url,
-              count(c.event_date) filter (where c.event_date = any($1::date[]))::int as meetups
+              count(c.event_date) filter (where c.event_date = any($1::date[]))::int as meetups, ${PLANKS}
        from members m left join checkins c on c.member_id = m.id
        group by m.id order by m.created_at`, [dates]);
     return rows;
@@ -251,6 +266,25 @@ const routes = {
     const { id } = await body(req);
     await db.query('delete from posts where id = $1 and member_id = $2', [Number(id) || 0, me.id]);
     return {};
+  },
+
+  // Plank points, given out by an admin at a meetup, one at a time.
+  'POST /api/planks': async req => {
+    const me = await whoami(req);
+    if (!isAdmin(me, admins)) throw new Oops(403, 'Only an admin signed in with GitHub can give plank points.');
+    const id = cleanMemberId(await body(req));
+    const { rowCount } = await db.query(
+      'insert into planks (member_id, given_by) select id, $2 from members where id = $1', [id, me.id]);
+    if (!rowCount) throw new Oops(404, "That member isn't in the squad.");
+    return plankCount(id);
+  },
+
+  'POST /api/planks/undo': async req => {
+    const me = await whoami(req);
+    if (!isAdmin(me, admins)) throw new Oops(403, 'Only an admin signed in with GitHub can take plank points back.');
+    const id = cleanMemberId(await body(req));
+    await db.query('delete from planks where id = (select id from planks where member_id = $1 order by id desc limit 1)', [id]);
+    return plankCount(id);
   },
 
   'GET /api/board': async (req, _res, url) => {

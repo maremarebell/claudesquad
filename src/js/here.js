@@ -19,7 +19,7 @@ import { plural, githubLogin, profileLink } from './format.js';
 import { PIG } from './pig.js';
 import { collide } from './collide.js';
 import { API, api as call, token as store, SignedOut, mergedPRs, REDUCED } from './squad.js';
-import { html, Avatar, useCountTo } from './ui.js';
+import { html, Avatar, useCountTo, PlankRecord } from './ui.js';
 
 const Pig3D = React.lazy(() => import('./pig3d.js').then(m => ({ default: m.Pig3D })));
 
@@ -49,6 +49,12 @@ function signedIn(token, welcome) {
 }
 
 const isApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIPhone = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// Set once anything is typed in this tab. The reload after a typed sign-in
+// doesn't always clear iPhone's undo history: what does is closing the tab or
+// the app, which also clears this, so the tip below shows exactly while that
+// history may still be there.
+const TYPED = 'squad-typed';
 // a GitHub sign-in the home-screen app is waiting to collect
 const PENDING = 'squad-github-nonce';
 // what this phone has learned about how its owner shakes (see shakeCounter)
@@ -117,7 +123,7 @@ function PigSVG() {
     </svg>`;
 }
 
-export function Here({ repo, branch, apiUrl, prRepos, events }) {
+export function Here({ repo, branch, apiUrl, prRepos, events, plankRecord }) {
   const eventDates = new Set(events.map(e => e.date));
   const [github, setGithub] = useState(false);
   // where Sign in with GitHub goes: the server, which on localhost is the local one
@@ -132,6 +138,11 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
   const [board, setBoard] = useState(null);
   const [welcome, setWelcome] = useState(false);
   const [code, setCode] = useState(null);
+  // the home-screen app leads with GitHub, which types nothing in the app;
+  // the typed sign-ins are a tap away
+  const [app, setApp] = useState(false);
+  const [typeIn, setTypeIn] = useState(false);
+  const [undoTip, setUndoTip] = useState(false);
   const [install, setInstall] = useState({ shown: false, prompt: false, ios: false });
   const [debug, setDebug] = useState(false);
   const [gl, setGl] = useState(false);
@@ -172,6 +183,51 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     const tick = () => haptic.current?.click();
     tapsOf(pattern).forEach(at => (at ? setTimeout(tick, at) : tick()));
   };
+
+  // iPhone plays that haptic only while it is handling a tap: WebKit's
+  // CheckboxSwitch skips it unless UserGestureIndicator::processingUserGesture().
+  // A shake, a match or a miss is never a tap, so on iPhone those moments are
+  // a short low thump instead, through an AudioContext the arming tap unlocks.
+  // The ring/silent switch mutes it like any web audio. Android vibrates.
+  const sound = useRef(null);
+  const unlockSound = () => {
+    if (navigator.vibrate || sound.current || !isIPhone()) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      const ctx = new Ctx();
+      ctx.resume?.();
+      // a silent blip inside the tap is what lets later sounds play
+      const blip = ctx.createBufferSource();
+      blip.buffer = ctx.createBuffer(1, 1, 22050);
+      blip.connect(ctx.destination);
+      blip.start(0);
+      sound.current = ctx;
+    } catch {}
+  };
+  const thump = pattern => {
+    const ctx = sound.current;
+    if (!ctx) return;
+    let at = 0;
+    [].concat(pattern).forEach((ms, i) => {
+      if (i % 2 === 0) {
+        const t = ctx.currentTime + at / 1000;
+        const len = Math.max(ms, 40) / 1000;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.setValueAtTime(180, t);
+        osc.frequency.exponentialRampToValueAtTime(70, t + len);
+        gain.gain.setValueAtTime(0.3, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + len);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + len + 0.02);
+      }
+      at += ms;
+    });
+  };
+  // for moments that aren't a tap: vibrate on Android, thump on iPhone
+  const feel = pattern => (navigator.vibrate ? navigator.vibrate(pattern) : thump(pattern));
 
   // Follow the phone from the tap on, so a bump never waits on GPS. A phone
   // that stays put gets no new fixes, so the last one is kept, not aged out.
@@ -295,7 +351,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     ]);
     const { meetups, present } = tally(data, eventDates, today);
     const rows = leaderboard(members, meetups, prs);
-    const mine = rows.find(r => r.member.id === me.id) || { meetups: 0, prs: 0, points: 0 };
+    const mine = rows.find(r => r.member.id === me.id) || { meetups: 0, prs: 0, planks: 0, points: 0 };
     if (userRef.current === me) setBoard({ rows, present, me: mine });
     return { mine: mine.meetups, inToday: present.some(m => m.id === me.id) };
   }
@@ -336,14 +392,14 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     }
   }
 
-  const smash = them => collide({ me: userRef.current, them, reduced: REDUCED.matches, shake: root.current, onImpact: () => buzz(HAPTIC.hit) });
+  const smash = them => collide({ me: userRef.current, them, reduced: REDUCED.matches, shake: root.current, onImpact: () => feel(HAPTIC.hit) });
 
   // Back to waiting for shakes, after a miss or an error.
   function rearm(msg) {
     checkingIn.current = false;
     setFlag({ waiting: false });
     setPips(0);
-    buzz(HAPTIC.miss);
+    feel(HAPTIC.miss);
     say(msg);
     listen();
   }
@@ -403,7 +459,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
         }
         if (first ? Date.now() - last > GROUP_MS || Date.now() - first > GROUP_MAX_MS : Date.now() - started > WAIT_MS) break;
         if (!first) {
-          if (i) buzz(HAPTIC.tick);
+          if (i) feel(HAPTIC.tick);
           else say('Now get someone next to you to shake too…');
         }
       }
@@ -436,7 +492,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
       unfollow();
       setFlag({ armed: false, checkedIn: true });
       setBtn(b => ({ ...b, hidden: true }));
-      buzz(HAPTIC.hit);
+      feel(HAPTIC.hit);
       burst(MILESTONES.includes(meetups));
       say(`Bumped. Meetup #${meetups}, +${plural(POINTS.meetup, 'point')}.`);
       setWelcome(meetups === 1);
@@ -511,6 +567,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     disarm.current();
     if (!flagsRef.current.motion) return setBtn({ label: 'Tap to bump', hidden: false });
     setBtn({ label: 'Shake! (or tap)', hidden: false });
+    try { setUndoTip(isIPhone() && sessionStorage.getItem(TYPED) === '1'); } catch {}
     // nothing typed should be left in focus while the phone shakes
     document.activeElement?.blur?.();
     const step = shakeCounter({ profile: shakeProfile.current });
@@ -522,7 +579,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
       heard = true;
       const n = step(e.timeStamp, accel);
       if (!n) return;
-      buzz(n >= SHAKES ? HAPTIC.send : HAPTIC.shake);
+      feel(n >= SHAKES ? HAPTIC.send : HAPTIC.shake);
       rep(n);
       setPips(n);
       if (n >= SHAKES) {
@@ -551,6 +608,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
   async function arm() {
     if (checkingIn.current) return;
     const me = userRef.current;
+    unlockSound();
     buzz(flagsRef.current.armed ? HAPTIC.send : HAPTIC.tap);
     if (flagsRef.current.armed) {
       rep(1);
@@ -684,6 +742,9 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
     };
   }, []);
 
+  useEffect(() => { setApp(!!isApp()); }, []);
+  const typed = () => { try { sessionStorage.setItem(TYPED, '1'); } catch {} };
+
   // Install as an app. Chrome and Android hand over a prompt to show on a tap;
   // iPhone has none, so it gets the two taps written out. Hidden once installed.
   useEffect(() => {
@@ -738,8 +799,12 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
       <p className="here__status" id="here-status" role="status">${status}</p>
 
       ${!user && html`
-        <div id="here-signin">
+        <div id="here-signin" onInput=${typed}>
           <a className="here__btn" id="here-github" href=${`${apiBase}/api/auth/github`} hidden=${!github} onClick=${githubFromApp}>Sign in with GitHub</a>
+          ${app && github && !typeIn && html`
+            <p className="here__note" id="here-app-github">GitHub opens in Safari. Sign in there, then come back to this app.</p>
+            <p className="here__links"><button className="here__link" id="here-type-in" type="button" onClick=${() => setTypeIn(true)}>Sign in without GitHub</button></p>`}
+          <div id="here-typed" hidden=${app && github && !typeIn}>
           <form className="here__join" id="here-join" onSubmit=${join}>
             <label>Your name <input name="name" autoComplete="name" maxLength="40" required /></label>
             <label>GitHub username <input name="github" autoComplete="username" autoCapitalize="none" spellCheck="false" maxLength="39" required /></label>
@@ -750,6 +815,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
             <label>Already joined on another phone? <input name="code" placeholder="ABCD-EFGH" autoComplete="one-time-code" autoCapitalize="characters" spellCheck="false" maxLength="12" required /></label>
             <button className="here__btn" type="submit">Sign in with a code</button>
           </form>
+          </div>
         </div>`}
 
       ${user && html`
@@ -766,6 +832,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
             </div>
             <div className="here__pips" aria-hidden="true">${[0, 1, 2].map(i => html`<i key=${i} className=${i < pips ? 'on' : undefined} />`)}</div>
             <button className="here__btn here__btn--checkin" id="here-checkin-btn" type="button" hidden=${btn.hidden} onClick=${arm}>${btn.label}</button>
+            <p className="here__note" id="here-undo-tip" hidden=${!undoTip}>If iPhone asks to Undo Typing, tap Cancel. It remembers what you typed to sign in; closing and reopening the app or tab clears it, or turn off Settings › Accessibility › Touch › Shake to Undo.</p>
             <label className="here__debug"><input type="checkbox" id="here-debug" checked=${debug} onChange=${onDebug} /> Motion debug</label>
           </div>
 
@@ -776,7 +843,7 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
 
           <div className="here__score">
             <span className="here__points" id="here-points">${points}</span>
-            <span className="here__label" id="here-tally">${plural(board?.me.meetups ?? 0, 'meetup')} · ${plural(board?.me.prs ?? 0, 'PR')}</span>
+            <span className="here__label" id="here-tally">${plural(board?.me.meetups ?? 0, 'meetup')} · ${plural(board?.me.prs ?? 0, 'PR')}${board?.me.planks ? ` · ${plural(board.me.planks, 'plank point')}` : ''}</span>
           </div>
 
           <section id="here-present" hidden=${!board?.present.length}>
@@ -786,10 +853,11 @@ export function Here({ repo, branch, apiUrl, prRepos, events }) {
 
           <section>
             <h2>Leaderboard</h2>
+            <${PlankRecord} record=${plankRecord} className="here__record" />
             <ol className="here__board" id="here-board">
-              ${(board?.rows ?? []).map(({ member, points: pts }) => html`
+              ${(board?.rows ?? []).map(({ member, points: pts, planks }) => html`
                 <li key=${member.id} className=${member.id === user.id ? 'is-you' : undefined}>
-                  <${Avatar} member=${member} /><span>${member.name}</span><b>${plural(pts, 'pt')}</b>
+                  <${Avatar} member=${member} /><span>${member.name}</span>${planks ? html`<small className="here__planks">${plural(planks, 'plank')}</small>` : null}<b>${plural(pts, 'pt')}</b>
                 </li>`)}
             </ol>
           </section>

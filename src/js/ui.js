@@ -5,6 +5,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import htm from 'htm';
 import { nyToday } from './checkin.js';
 import { REDUCED } from './squad.js';
+import { clock } from './format.js';
 
 export const html = htm.bind(React.createElement);
 export const Fragment = React.Fragment;
@@ -68,4 +69,15 @@ export function Avatar({ member, className = 'here__face' }) {
     className=${pig ? `${className} is-pig` : className}
     loading="lazy"
     onError=${() => setPig(true)} />`;
+}
+
+// The squad's longest plank, from src/_data/plankRecord.json (edited by hand
+// when someone beats it). Shown on both leaderboards; nothing when it's unset.
+const shortDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+export function PlankRecord({ record, className }) {
+  if (!record?.seconds) return null;
+  return html`<p className=${className}>
+    Plank record <b>${clock(record.seconds)}</b> · ${record.name}${record.date ? ` · ${shortDate(record.date)}` : ''}
+  </p>`;
 }
