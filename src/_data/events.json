@@ -31,20 +31,32 @@
   },
   {
     "date": "2026-12-03",
-    "title": "Claude Squad Meetup",
+    "title": "Claude Squad 15: Spinning Edition",
     "emoji": "🏋️",
-    "partiful": null
+    "partiful": "https://partiful.com/e/epKj4rb4xaG7q8ZmRmjU",
+    "place": "McCarren Park Calisthenics Equipment",
+    "time": "7:00 PM",
+    "description": "Come work out with New York's most elite fitness and computing club! This is almost certainly our last outdoor (and therefore FREE) workout, don't miss it!\n\nAlong with our usual group warmup and laps, we're planning some spinning in the field. Specifically, Maryann's birthday wish is to be spun like this: https://www.tiktok.com/t/ZPN9D5jbr/. This may be the last year her bones are young enough to withstand whatever happens when we try it, so we must 🫡\n\nWe'll meet at the exercise equipment near the McCarren Park track: https://maps.app.goo.gl/GnfctfLsjchtXArr5\n\nIf it's raining or too many people complain about the cold, we'll head to Vital.\n\n⭐️ DON'T FORGET to get your points up on the leaderboard: https://claudesquad.org/ \n\nCome through, WEAR YOUR TANK TOPS (and your sweaters lol), do some handstands, and friendshipmog with THE SQUAD 🏋\n\nJoin our WhatsApp group for updates on future events: https://chat.whatsapp.com/FzIgsZtcNeLFUvM1IehCBu",
+    "image": "https://media1.giphy.com/media/9r6FZQ5FI8CIYUpLEg/giphy.gif?cid=c00e53c6155qt5o0oxnyibzmvxbotzl18ks16tqvdjwo3h1k&ep=v1_gifs_search&rid=giphy.gif&ct=g"
   },
   {
     "date": "2026-12-17",
     "title": "Claude Squad Meetup",
     "emoji": "🏋️",
-    "partiful": null
+    "partiful": null,
+    "place": null,
+    "time": null,
+    "description": null,
+    "image": null
   },
   {
     "date": "2026-12-31",
     "title": "Claude Squad Meetup",
     "emoji": "🏋️",
-    "partiful": null
+    "partiful": null,
+    "place": null,
+    "time": null,
+    "description": null,
+    "image": null
   }
 ]
