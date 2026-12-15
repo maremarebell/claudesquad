@@ -141,3 +141,11 @@ test('every project has a name and a GitHub repo', () => {
     assert.ok(slug(fm.repo), `${file}: repo is a GitHub URL`);
   }
 });
+
+test('the plank record is a whole number of seconds, a GitHub login, a name and a date', () => {
+  const record = require('../src/_data/plankRecord.json');
+  assert.ok(Number.isInteger(record.seconds) && record.seconds > 0, 'seconds');
+  assert.match(record.login, /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/);
+  assert.ok(record.name, 'name');
+  assert.match(record.date, /^\d{4}-\d{2}-\d{2}$/);
+});

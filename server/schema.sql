@@ -75,3 +75,14 @@ create table if not exists photos (
   created_at timestamptz not null default now()
 );
 create index if not exists photos_event on photos (event_date);
+
+-- Plank points: given out at a meetup by an admin (POST /api/planks), one row
+-- per point. Counted on their own, apart from the leaderboard's points.
+create table if not exists planks (
+  id bigint generated always as identity primary key,
+  member_id uuid not null references members on delete cascade,
+  given_by uuid references members on delete set null,
+  event_date date not null default (now() at time zone 'America/New_York')::date,
+  created_at timestamptz not null default now()
+);
+create index if not exists planks_member on planks (member_id);

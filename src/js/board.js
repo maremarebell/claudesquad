@@ -4,9 +4,9 @@ import { useState, useEffect } from 'react';
 import { leaderboard } from './checkin.js';
 import { api, mergedPRs, REDUCED } from './squad.js';
 import { plural } from './format.js';
-import { html, Fragment, Avatar, useCountTo } from './ui.js';
+import { html, Fragment, Avatar, useCountTo, PlankRecord } from './ui.js';
 
-function Row({ rank, member, meetups, prs, points, top, you }) {
+function Row({ rank, member, meetups, prs, planks, points, top, you }) {
   // a new row counts up from 0; a redraw counts from where it was
   const shown = useCountTo(points, 0);
   return html`
@@ -15,14 +15,14 @@ function Row({ rank, member, meetups, prs, points, top, you }) {
       <${Avatar} member=${member} className="board__face" />
       <span className="board__who">
         <span className="board__name">${member.name}</span>
-        <span className="board__detail">${plural(meetups, 'meetup')} · ${plural(prs, 'PR')}</span>
+        <span className="board__detail">${plural(meetups, 'meetup')} · ${plural(prs, 'PR')}${planks ? ` · ${plural(planks, 'plank point')}` : ''}</span>
       </span>
       <b className="board__pts">${shown}</b>
       <i className="board__bar" style=${{ '--w': `${(points / top) * 100}%` }} />
     </li>`;
 }
 
-export function Board({ prRepos, events, host }) {
+export function Board({ prRepos, events, plankRecord, host }) {
   const [rows, setRows] = useState(null);
   const [status, setStatus] = useState('');
   const [me, setMe] = useState(null);
@@ -60,7 +60,8 @@ export function Board({ prRepos, events, host }) {
   return html`<${Fragment}>
     <h2>Leaderboard</h2>
     <div>
-      <p className="board__how">1 point for every meetup you check in at, 1 for every merged PR. Top 10 shown.</p>
+      <p className="board__how">1 point for every meetup you check in at, 1 for every merged PR. Plank points are handed out at meetups and counted on their own. Top 10 shown.</p>
+      <${PlankRecord} record=${plankRecord} className="board__record" />
       <ol className="board__list">
         ${(rows ?? []).slice(0, 10).map((row, i) => html`<${Row} key=${row.member.id} rank=${i} ...${row} top=${top} you=${row.member.login === me} />`)}
       </ol>

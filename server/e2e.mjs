@@ -23,6 +23,8 @@ const server = spawn('node', [new URL('./index.mjs', import.meta.url).pathname],
     // the address the server gives GitHub to send people back to (Render sets it)
     RENDER_EXTERNAL_URL: API,
     GITHUB_CLIENT_ID: 'mock-client', GITHUB_SECRET: 'mock-secret', GITHUB_URL, GITHUB_API_URL: GITHUB_URL,
+    // Ana (the mock GitHub user) and Ben may give plank points; Ben only typed his login
+    ADMINS: `${MOCK_USER.login}, ben-gh`,
   },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
@@ -250,6 +252,33 @@ await check('a GitHub-verified username can no longer be signed in by typing it'
   const r = await call('/api/join', { method: 'POST', body: { name: 'Not Ana', github: MOCK_USER.login } });
   assert.equal(r.status, 409);
   assert.match(r.body.error, /Sign in with GitHub/);
+});
+
+await check('only a GitHub-verified admin gives plank points; they count on their own', async () => {
+  const { done } = await signInWithGitHub();
+  const admin = done.location.split('#token=')[1];
+  const me = await call('/api/me', { token: admin });
+  assert.equal(me.body.admin, true);
+  assert.equal((await call('/api/me', { token: ben.token })).body.admin, false, 'a typed login is not an admin');
+  const benId = (await call('/api/me', { token: ben.token })).body.member.id;
+
+  assert.equal((await call('/api/planks', { method: 'POST', token: ben.token, body: { member: benId } })).status, 403);
+  assert.equal((await call('/api/planks', { method: 'POST', body: { member: benId } })).status, 401);
+  assert.equal((await call('/api/planks', { method: 'POST', token: admin, body: { member: 'nope' } })).status, 400);
+  assert.equal((await call('/api/planks', { method: 'POST', token: admin, body: { member: '00000000-0000-0000-0000-000000000000' } })).status, 404);
+
+  for (const n of [1, 2]) {
+    const r = await call('/api/planks', { method: 'POST', token: admin, body: { member: benId } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body, { member: benId, planks: n });
+  }
+  const undo = await call('/api/planks/undo', { method: 'POST', token: admin, body: { member: benId } });
+  assert.deepEqual(undo.body, { member: benId, planks: 1 });
+
+  const board = (await call(`/api/leaderboard?dates=${today}`)).body.find(m => m.id === benId);
+  assert.equal(board.planks, 1);
+  const members = (await call('/api/members', { token: ben.token })).body.find(m => m.id === benId);
+  assert.equal(members.planks, 1);
 });
 
 await check('the home-screen app collects a GitHub sign-in with its nonce, once', async () => {

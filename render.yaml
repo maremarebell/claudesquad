@@ -28,6 +28,10 @@ services:
         value: claudesquad
       - key: SITE_URL
         value: https://claudesquad.org
+      # Who can give plank points on /admin/: GitHub logins, comma separated,
+      # each only once signed in with GitHub.
+      - key: ADMINS
+        value: maremarebell
       # Sign in with GitHub: the "Claude Squad" OAuth app, whose callback is
       # https://claudesquad-api-z7dp.onrender.com/api/auth/github/callback.
       # The client ID is public; the secret is pasted into the dashboard, and

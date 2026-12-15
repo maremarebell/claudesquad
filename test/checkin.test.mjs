@@ -200,3 +200,15 @@ test('the leaderboard adds meetups and PRs and drops members with nothing', () =
   assert.deepEqual(rows.map(r => [r.member.name, r.points]), [['Mare', 3 * POINTS.meetup], ['Iso', 2 * POINTS.pr]]);
   assert.deepEqual(POINTS, { meetup: 1, pr: 1 });
 });
+
+test('plank points are their own tally: shown, never added to points', () => {
+  const members = [
+    { id: 'u1', login: 'iso', name: 'Iso', planks: 4 },
+    { id: 'u2', login: 'mare', name: 'Mare', planks: 1 },
+    { id: 'u3', login: 'kai', name: 'Kai', planks: 2 },
+    { id: 'u4', login: 'new', name: 'New' },
+  ];
+  const meetups = new Map([['u2', { meetups: 1 }], ['u3', { meetups: 1 }]]);
+  const rows = leaderboard(members, meetups, new Map());
+  assert.deepEqual(rows.map(r => [r.member.name, r.points, r.planks]), [['Kai', 1, 2], ['Mare', 1, 1], ['Iso', 0, 4]]);
+});
